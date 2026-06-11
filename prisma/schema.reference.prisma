@@ -1,0 +1,304 @@
+// ============================================================
+// REFERENCE ONLY — human-readable view of the data model.
+//
+// Keystone GENERATES the real schema.prisma from src/lists/* when you run
+// `keystone dev` / `keystone postinstall`. Do NOT edit a generated schema by
+// hand. This file documents the resulting tables, columns and relations.
+// ============================================================
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+// ---------------- Identity ----------------
+model User {
+  id               String     @id @default(cuid())
+  name             String
+  email            String     @unique
+  password         String     // bcrypt hash (Keystone password field)
+  role             UserRole   @default(VIEWER)
+  phone            String?
+  warehouse        Warehouse? @relation("UserWarehouse", fields: [warehouseId], references: [id])
+  warehouseId      String?
+  outlet           Outlet?    @relation("UserOutlet", fields: [outletId], references: [id])
+  outletId         String?
+  lastLogin        DateTime?
+  resetToken       String?
+  resetTokenExpiry DateTime?
+  auditLogs        AuditLog[] @relation("AuditUser")
+  isActive         Boolean    @default(true)
+  deletedAt        DateTime?
+  createdAt        DateTime   @default(now())
+  updatedAt        DateTime   @updatedAt
+}
+
+enum UserRole { SUPER_ADMIN WAREHOUSE_MANAGER OUTLET_MANAGER OPERATOR VIEWER }
+
+// ---------------- Masters ----------------
+model Brand {
+  id             String                 @id @default(cuid())
+  name           String                 @unique
+  logo_filesize  Int?                   // image field columns
+  logo_extension String?
+  logo_width     Int?
+  logo_height    Int?
+  logo_id        String?
+  standardWeight Decimal                @db.Decimal(6, 2)
+  agencies       PartnerAgency[]        @relation("BrandAgencies")
+  weightConfigs  CylinderWeightConfig[] @relation("BrandWeights")
+  cylinders      Cylinder[]             @relation("BrandCylinders")
+  isActive       Boolean                @default(true)
+  deletedAt      DateTime?
+  createdAt      DateTime               @default(now())
+  updatedAt      DateTime               @updatedAt
+}
+
+model PartnerAgency {
+  id            String          @id @default(cuid())
+  name          String
+  brand         Brand?          @relation("BrandAgencies", fields: [brandId], references: [id])
+  brandId       String?
+  contactPerson String?
+  phone         String?
+  email         String?
+  address       String?
+  gstin         String?         @unique
+  receipts      AgencyReceipt[] @relation("AgencyReceipts")
+  cylinders     Cylinder[]      @relation("AgencyCylinders")
+  isActive      Boolean         @default(true)
+  deletedAt     DateTime?
+  createdAt     DateTime        @default(now())
+  updatedAt     DateTime        @updatedAt
+}
+
+model CylinderWeightConfig {
+  id            String     @id @default(cuid())
+  brand         Brand?     @relation("BrandWeights", fields: [brandId], references: [id])
+  brandId       String?
+  totalWeight   Decimal    @db.Decimal(6, 2)
+  tareWeight    Decimal    @db.Decimal(6, 2)
+  gasWeight     Decimal?   @db.Decimal(6, 2)   // auto = total - tare
+  effectiveDate DateTime   @default(now())
+  status        WeightStatus @default(ACTIVE)
+  isActive      Boolean    @default(true)
+  deletedAt     DateTime?
+  createdAt     DateTime   @default(now())
+  updatedAt     DateTime   @updatedAt
+}
+enum WeightStatus { ACTIVE SUPERSEDED }
+
+model Warehouse {
+  id          String     @id @default(cuid())
+  name        String
+  code        String     @unique
+  location    String?
+  managerName String?
+  phone       String?
+  outlets     Outlet[]   @relation("WarehouseOutlets")
+  staff       User[]     @relation("UserWarehouse")
+  cylinders   Cylinder[] @relation("CylinderWarehouse")
+  isActive    Boolean    @default(true)
+  deletedAt   DateTime?
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+}
+
+model Outlet {
+  id          String     @id @default(cuid())
+  name        String
+  code        String     @unique
+  warehouse   Warehouse? @relation("WarehouseOutlets", fields: [warehouseId], references: [id])
+  warehouseId String?
+  managerName String?
+  phone       String?
+  address     String?
+  staff       User[]     @relation("UserOutlet")
+  cylinders   Cylinder[] @relation("CylinderOutlet")
+  isActive    Boolean    @default(true)
+  deletedAt   DateTime?
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+}
+
+model Cylinder {
+  id               String             @id @default(cuid())
+  rfidNumber       String             @unique
+  brand            Brand?             @relation("BrandCylinders", fields: [brandId], references: [id])
+  brandId          String?
+  agency           PartnerAgency?     @relation("AgencyCylinders", fields: [agencyId], references: [id])
+  agencyId         String?
+  purchaseCost     Decimal?           @db.Decimal(10, 2)
+  purchaseDate     DateTime?
+  tareWeight       Decimal?           @db.Decimal(6, 2)
+  currentWeight    Decimal?           @db.Decimal(6, 2)
+  currentLocation  String?
+  currentWarehouse Warehouse?         @relation("CylinderWarehouse", fields: [currentWarehouseId], references: [id])
+  currentWarehouseId String?
+  currentOutlet    Outlet?            @relation("CylinderOutlet", fields: [currentOutletId], references: [id])
+  currentOutletId  String?
+  currentStatus    CylinderStatus     @default(ASSIGNED)
+  movements        CylinderMovement[] @relation("CylinderMovements")
+  issues           Issue[]            @relation("CylinderIssues")
+  isActive         Boolean            @default(true)
+  deletedAt        DateTime?
+  createdAt        DateTime           @default(now())
+  updatedAt        DateTime           @updatedAt
+}
+enum CylinderStatus { ASSIGNED AT_OUTLET AVAILABLE }
+
+// ---------------- Operations ----------------
+model AgencyReceipt {
+  id            String              @id @default(cuid())
+  receiptNumber String              @unique
+  receiptDate   DateTime            @default(now())
+  agency        PartnerAgency?      @relation("AgencyReceipts", fields: [agencyId], references: [id])
+  agencyId      String?
+  warehouse     Warehouse?          @relation(fields: [warehouseId], references: [id])
+  warehouseId   String?
+  vehicleNumber String?
+  driverName    String?
+  quantity      Int                 @default(0)
+  items         AgencyReceiptItem[] @relation("ReceiptItems")
+  isActive      Boolean             @default(true)
+  deletedAt     DateTime?
+  createdAt     DateTime            @default(now())
+  updatedAt     DateTime            @updatedAt
+}
+
+model AgencyReceiptItem {
+  id           String         @id @default(cuid())
+  receipt      AgencyReceipt? @relation("ReceiptItems", fields: [receiptId], references: [id])
+  receiptId    String?
+  cylinder     Cylinder?      @relation(fields: [cylinderId], references: [id])
+  cylinderId   String?
+  rfidNumber   String?
+  weight       String?
+  purchaseCost String?
+  // + tracking fields
+}
+
+model Distribution {
+  id                 String             @id @default(cuid())
+  distributionNumber String             @unique
+  date               DateTime           @default(now())
+  warehouse          Warehouse?         @relation(fields: [warehouseId], references: [id])
+  warehouseId        String?
+  outlet             Outlet?            @relation(fields: [outletId], references: [id])
+  outletId           String?
+  quantity           Int                @default(0)
+  items              DistributionItem[] @relation("DistItems")
+  // + tracking fields
+}
+
+model DistributionItem {
+  id             String        @id @default(cuid())
+  distribution   Distribution? @relation("DistItems", fields: [distributionId], references: [id])
+  distributionId String?
+  cylinder       Cylinder?     @relation(fields: [cylinderId], references: [id])
+  cylinderId     String?
+  rfidNumber     String?
+  // + tracking fields
+}
+
+model OutletTransfer {
+  id                String     @id @default(cuid())
+  transferNumber    String     @unique
+  transferDate      DateTime   @default(now())
+  sourceOutlet      Outlet?    @relation("TransferSource", fields: [sourceOutletId], references: [id])
+  sourceOutletId    String?
+  destinationOutlet Outlet?    @relation("TransferDest", fields: [destinationOutletId], references: [id])
+  destinationOutletId String?
+  sourceUser        User?      @relation("TransferSrcUser", fields: [sourceUserId], references: [id])
+  sourceUserId      String?
+  destinationUser   User?      @relation("TransferDstUser", fields: [destinationUserId], references: [id])
+  destinationUserId String?
+  cylinders         Cylinder[] @relation("TransferCylinders")
+  // + tracking fields
+}
+
+model Return {
+  id           String       @id @default(cuid())
+  returnNumber String       @unique
+  returnDate   DateTime     @default(now())
+  outlet       Outlet?      @relation(fields: [outletId], references: [id])
+  outletId     String?
+  warehouse    Warehouse?   @relation(fields: [warehouseId], references: [id])
+  warehouseId  String?
+  items        ReturnItem[] @relation("ReturnItems")
+  // + tracking fields
+}
+
+model ReturnItem {
+  id             String      @id @default(cuid())
+  return         Return?     @relation("ReturnItems", fields: [returnId], references: [id])
+  returnId       String?
+  cylinder       Cylinder?   @relation(fields: [cylinderId], references: [id])
+  cylinderId     String?
+  rfidNumber     String?
+  verifiedWeight Decimal?    @db.Decimal(6, 2)
+  result         ReturnResult?
+  remainingGas   Decimal?    @db.Decimal(6, 2)
+  // + tracking fields
+}
+enum ReturnResult { ACCEPTED REJECTED }
+
+// ---------------- Ledger & tracking ----------------
+model CylinderMovement {
+  id             String       @id @default(cuid())
+  movementNumber String       @unique
+  cylinder       Cylinder?    @relation("CylinderMovements", fields: [cylinderId], references: [id])
+  cylinderId     String?
+  rfidNumber     String?
+  fromLocation   String?
+  toLocation     String?
+  movementType   MovementType
+  notes          String?
+  user           User?        @relation(fields: [userId], references: [id])
+  userId         String?
+  createdAt      DateTime     @default(now())
+}
+enum MovementType { AGENCY_RECEIPT DISTRIBUTION OUTLET_TRANSFER RETURN DAMAGE STATUS_CHANGE }
+
+model Issue {
+  id              String      @id @default(cuid())
+  issueNumber     String      @unique
+  cylinder        Cylinder?   @relation("CylinderIssues", fields: [cylinderId], references: [id])
+  cylinderId      String?
+  rfidNumber      String?
+  brand           Brand?      @relation(fields: [brandId], references: [id])
+  brandId         String?
+  currentLocation String?
+  issueType       IssueType
+  remarks         String?
+  // image_* columns from image field
+  reportedBy      User?       @relation(fields: [reportedById], references: [id])
+  reportedById    String?
+  reportDate      DateTime    @default(now())
+  resolutionNotes String?
+  status          IssueStatus @default(OPEN)
+  isActive        Boolean     @default(true)
+  deletedAt       DateTime?
+  createdAt       DateTime    @default(now())
+  updatedAt       DateTime    @updatedAt
+}
+enum IssueType { LEAKAGE LOW_WEIGHT DAMAGE RFID_ISSUE OTHER }
+enum IssueStatus { OPEN INVESTIGATING RESOLVED }
+
+model AuditLog {
+  id        String      @id @default(cuid())
+  module    String
+  action    AuditAction
+  entityId  String?
+  oldData   Json?
+  newData   Json?
+  user      User?       @relation("AuditUser", fields: [userId], references: [id])
+  userId    String?
+  ipAddress String?
+  createdAt DateTime    @default(now())
+}
+enum AuditAction { LOGIN LOGOUT CREATE UPDATE DELETE STATUS_CHANGE INVENTORY_MOVEMENT ISSUE_REPORT PASSWORD_RESET }

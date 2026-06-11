@@ -1,0 +1,9 @@
+node_modules
+.keystone
+.env
+dist
+public/images
+public/files
+*.log
+schema.prisma
+schema.graphql

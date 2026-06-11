@@ -1,0 +1,41 @@
+{
+  "name": "cylinder-tracking-keystone",
+  "version": "1.0.0",
+  "description": "Cylinder Tracking System — Keystone.js 6 backend (PostgreSQL, Prisma, GraphQL, TypeScript)",
+  "private": true,
+  "scripts": {
+    "dev": "keystone dev",
+    "start": "keystone start",
+    "build": "keystone build",
+    "postinstall": "keystone postinstall",
+    "migrate:gen": "keystone prisma migrate dev",
+    "migrate:deploy": "keystone prisma migrate deploy",
+    "seed": "tsx src/seed/seed.ts",
+    "studio": "keystone prisma studio"
+  },
+  "dependencies": {
+    "@keystone-6/auth": "^8.1.0",
+    "@keystone-6/core": "^6.3.1",
+    "@keystone-6/fields-document": "^9.1.0",
+    "@prisma/client": "^5.16.1",
+    "bcryptjs": "^2.4.3",
+    "dotenv": "^16.4.5",
+    "exceljs": "^4.4.0",
+    "graphql": "^16.9.0",
+    "json2csv": "^5.0.7",
+    "jsonwebtoken": "^9.0.2",
+    "pdfkit": "^0.15.0"
+  },
+  "devDependencies": {
+    "@types/bcryptjs": "^2.4.6",
+    "@types/jsonwebtoken": "^9.0.6",
+    "@types/node": "^20.14.10",
+    "@types/pdfkit": "^0.13.4",
+    "prisma": "^5.16.1",
+    "tsx": "^4.16.2",
+    "typescript": "^5.5.3"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  }
+}
